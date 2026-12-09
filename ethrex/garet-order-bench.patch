@@ -1,0 +1,348 @@
+diff --git a/crates/vm/backends/levm/mod.rs b/crates/vm/backends/levm/mod.rs
+index b9b45d4..3e3e884 100644
+--- a/crates/vm/backends/levm/mod.rs
++++ b/crates/vm/backends/levm/mod.rs
+@@ -11654,16 +11654,25 @@ impl LEVM {
+         // heavy txs never straggle at the tail, and reuse per-worker stack/memory/initcode pools
+         // via `map_init` instead of allocating and zeroing 32 KiB stacks on every transaction.
+         let mut tx_order: Vec<usize> = (0..n_txs).collect();
+-        tx_order.sort_unstable_by(|&a, &b| {
+-            txs_with_sender[b]
+-                .0
+-                .gas_limit()
+-                .cmp(&txs_with_sender[a].0.gas_limit())
+-        });
++        // garet bench: GARET_ORDER = desc (default, as upstream) | block | 4m | alt.
++        let garet_gl = |i: usize| txs_with_sender[i].0.gas_limit();
++        match std::env::var("GARET_ORDER").unwrap_or_default().as_str() {
++            "block" => {}
++            "4m" => tx_order.sort_by_key(|&i| garet_gl(i) <= 4_000_000),
++            o => {
++                tx_order.sort_unstable_by(|&a, &b| garet_gl(b).cmp(&garet_gl(a)));
++                if o == "alt" {
++                    let d = std::mem::take(&mut tx_order);
++                    let n = d.len();
++                    tx_order = (0..n)
++                        .map(|k| if k % 2 == 0 { d[k / 2] } else { d[n - 1 - k / 2] })
++                        .collect();
++                }
++            }
++        }
+ 
+-        let exec_results: Result<Vec<TxExecResult>, EvmError> = tx_order
+-            .into_par_iter()
+-            .map_init(
++        let exec_results: Result<Vec<TxExecResult>, EvmError> = garet_par_map_init(
++            tx_order,
+                 || {
+                     (
+                         Vec::with_capacity(8),
+@@ -11924,8 +11933,7 @@ impl LEVM {
+                         destroyed,
+                     ))
+                 },
+-            )
+-            .collect();
++            );
+ 
+         let mut exec_results = exec_results?;
+ 
+@@ -28405,3 +28413,45 @@ mod block_exec_scratch_tests {
+         );
+     }
+ }
++
++
++/// garet bench: parallel execution time of the last block, in ns.
++pub static GARET_EXEC_NS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++
++/// garet bench: GARET_CLAIM=max1 adds `.with_max_len(1)`; GARET_CLAIM=cursor runs one worker per rayon thread claims txs in strict `order`
++/// from one atomic cursor; otherwise the upstream indexed rayon iterator, whose work stealing
++/// splits the range so threads start from different points of `order`.
++fn garet_par_map_init<S, T, E, I, F>(order: Vec<usize>, init: I, f: F) -> Result<Vec<T>, E>
++where
++    T: Send,
++    E: Send,
++    I: Fn() -> S + Sync + Send,
++    F: Fn(&mut S, usize) -> Result<T, E> + Sync + Send,
++{
++    let t0 = std::time::Instant::now();
++    use rayon::iter::IndexedParallelIterator;
++    let claim = std::env::var("GARET_CLAIM").unwrap_or_default();
++    let out = if claim == "max1" {
++        order.into_par_iter().with_max_len(1).map_init(init, f).collect()
++    } else if claim != "cursor" {
++        order.into_par_iter().map_init(init, f).collect()
++    } else {
++        let next = std::sync::atomic::AtomicUsize::new(0);
++        let workers = rayon::current_num_threads().min(order.len()).max(1);
++        (0..workers)
++            .into_par_iter()
++            .map(|_| {
++                let mut state = init();
++                let mut done = Vec::new();
++                loop {
++                    let k = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
++                    let Some(&i) = order.get(k) else { return Ok(done) };
++                    done.push(f(&mut state, i)?);
++                }
++            })
++            .collect::<Result<Vec<Vec<T>>, E>>()
++            .map(|v| v.into_iter().flatten().collect())
++    };
++    GARET_EXEC_NS.store(t0.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed);
++    out
++}
+diff --git a/test/tests/blockchain/garet_order_bench.rs b/test/tests/blockchain/garet_order_bench.rs
+new file mode 100644
+index 0000000..ae0e84d
+--- /dev/null
++++ b/test/tests/blockchain/garet_order_bench.rs
+@@ -0,0 +1,238 @@
++//! garet bench (local experiment, not for upstream as is). Builds one Amsterdam block whose txs
++//! copy a mainnet gas mix (gasLimit and gasUsed of every tx, from the garet-pevm data) and imports
++//! it through the BAL parallel executor under each start order (GARET_ORDER) and claim mode
++//! (GARET_CLAIM = rayon | max1 | cursor), timing the parallel execution step (GARET_EXEC_NS) and the whole import.
++//!
++//! GARET_MIX=/abs/mix.jsonl GARET_MERGE=32 GARET_GROUP=0 GARET_REPS=5 RAYON_NUM_THREADS=8 \
++//!   cargo test --release -p ethrex-test --test ethrex_tests garet_order_bench -- --ignored --nocapture
++//!
++//! Heavy txs burn gas in a JUMP loop after one SSTORE, so their time per gas is not mainnet's;
++//! the gas mix and the gas limits the orders sort by are.
++
++use std::{
++    fs::File,
++    io::{BufRead, BufReader},
++    path::PathBuf,
++    sync::{Arc, atomic::Ordering},
++    time::Instant,
++};
++
++use bytes::Bytes;
++use ethrex_blockchain::{
++    Blockchain, BlockchainOptions,
++    payload::{BuildPayloadArgs, create_payload},
++};
++use ethrex_common::{
++    Address, H160, H256, U256,
++    types::{
++        EIP1559Transaction, ELASTICITY_MULTIPLIER, Genesis, GenesisAccount, Transaction, TxKind,
++    },
++};
++use ethrex_l2_rpc::signer::{LocalSigner, Signable, Signer};
++use ethrex_storage::{EngineType, Store};
++use ethrex_vm::backends::levm::GARET_EXEC_NS;
++use secp256k1::SecretKey;
++
++const BURNER: Address = H160([0xbb; 20]);
++/// SSTORE(CALLER, 1) (a pre-existing slot), then loop while GAS > calldata word 0: a tx with gas limit L and word
++/// L − g uses about g gas (22 gas per loop turn).
++const BURN_CODE: [u8; 14] = [
++    0x60, 0x01, 0x33, 0x55, 0x5f, 0x35, 0x5b, 0x80, 0x5a, 0x11, 0x60, 0x06, 0x57, 0x00,
++];
++const RECIPIENT: Address = H160([0xcc; 20]);
++const SENDERS: usize = 4096;
++const BLOCK_GAS: u64 = 3_000_000_000;
++
++fn env(name: &str, default: &str) -> String {
++    std::env::var(name).unwrap_or_else(|_| default.to_string())
++}
++
++fn key(i: usize) -> SecretKey {
++    let mut b = [0u8; 32];
++    b[24..].copy_from_slice(&(i as u64 + 1).to_be_bytes());
++    SecretKey::from_slice(&b).unwrap()
++}
++
++/// (gasLimit, gasUsed) of every tx of the GARET_GROUP-th block of size GARET_MERGE in GARET_MIX.
++fn load_mix() -> (u64, Vec<(u64, u64)>) {
++    let (merge, group): (u64, usize) =
++        (env("GARET_MERGE", "32").parse().unwrap(), env("GARET_GROUP", "0").parse().unwrap());
++    let file = File::open(std::env::var("GARET_MIX").expect("set GARET_MIX")).unwrap();
++    let line = BufReader::new(file)
++        .lines()
++        .map(Result::unwrap)
++        .filter(|l| l.starts_with(&format!("{{\"merge\": {merge},")))
++        .nth(group)
++        .expect("no such group");
++    let v: serde_json::Value = serde_json::from_str(&line).unwrap();
++    let txs = v["txs"]
++        .as_array()
++        .unwrap()
++        .iter()
++        .map(|t| (t[0].as_u64().unwrap(), t[1].as_u64().unwrap()))
++        .collect();
++    (v["first"].as_u64().unwrap(), txs)
++}
++
++async fn store_from(genesis: &Genesis) -> Store {
++    let mut store = Store::new("store.db", EngineType::InMemory).unwrap();
++    store.add_initial_state(genesis.clone()).await.unwrap();
++    store
++}
++
++fn median(v: &mut [f64]) -> f64 {
++    v.sort_by(|a, b| a.partial_cmp(b).unwrap());
++    v[v.len() / 2]
++}
++
++#[tokio::test]
++#[ignore = "benchmark, run by hand"]
++async fn garet_order_bench() {
++    let (first, mix) = load_mix();
++    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../fixtures/genesis/l1-bal-content.json");
++    let mut genesis: Genesis = serde_json::from_reader(BufReader::new(File::open(path).unwrap())).unwrap();
++    genesis.gas_limit = BLOCK_GAS;
++    let account = |code: Bytes, balance: U256| GenesisAccount {
++        code,
++        storage: Default::default(),
++        balance,
++        nonce: 0,
++    };
++    // Pre-create the recipient and every sender's slot (value 2; txs write 1), so no tx pays
++    // Amsterdam's state-creation gas and the gas mix stays the mainnet one.
++    let mut burner = account(Bytes::from_static(&BURN_CODE), U256::zero());
++    for i in 0..SENDERS {
++        let a = LocalSigner::new(key(i)).address;
++        burner.storage.insert(U256::from_big_endian(a.as_bytes()), U256::from(2));
++    }
++    genesis.alloc.insert(BURNER, burner);
++    genesis.alloc.insert(RECIPIENT, account(Bytes::new(), U256::one()));
++    let signers: Vec<Signer> = (0..SENDERS).map(|i| LocalSigner::new(key(i)).into()).collect();
++    for i in 0..SENDERS {
++        let rich = U256::from(10u64).pow(U256::from(24));
++        genesis.alloc.insert(LocalSigner::new(key(i)).address, account(Bytes::new(), rich));
++    }
++    let chain_id = genesis.config.chain_id;
++
++    // Build the block on a producer, in mainnet tx order.
++    let store = store_from(&genesis).await;
++    let producer = Blockchain::new(
++        store.clone(),
++        BlockchainOptions { max_mempool_size: 2 * mix.len(), min_tip_wei: 0, ..Default::default() },
++    );
++    let mut nonces = vec![0u64; SENDERS];
++    for (k, &(gl, gu)) in mix.iter().enumerate() {
++        let s = k % SENDERS;
++        let (to, gas_limit, value, data) = if gu <= 30_000 {
++            (RECIPIENT, gl.max(21_000), U256::one(), Bytes::new())
++        } else {
++            let mut w = [0u8; 32];
++            w[24..].copy_from_slice(&gl.saturating_sub(gu).to_be_bytes());
++            (BURNER, gl.max(50_000), U256::zero(), Bytes::copy_from_slice(&w))
++        };
++        let mut tx = Transaction::EIP1559Transaction(EIP1559Transaction {
++            chain_id,
++            nonce: nonces[s],
++            max_priority_fee_per_gas: 0,
++            max_fee_per_gas: 10_000_000_000,
++            gas_limit,
++            to: TxKind::Call(to),
++            value,
++            data,
++            ..Default::default()
++        });
++        nonces[s] += 1;
++        tx.sign_inplace(&signers[s]).await.unwrap();
++        producer.add_transaction_to_pool(tx).await.expect("admit tx");
++    }
++    let parent = store.get_block_header(0).unwrap().unwrap();
++    let args = BuildPayloadArgs {
++        parent: parent.hash(),
++        timestamp: parent.timestamp + 12,
++        fee_recipient: H160::zero(),
++        random: H256::zero(),
++        withdrawals: Some(Vec::new()),
++        beacon_root: Some(H256::zero()),
++        slot_number: Some(1),
++        version: 1,
++        elasticity_multiplier: ELASTICITY_MULTIPLIER,
++        gas_ceil: BLOCK_GAS,
++    };
++    let payload = create_payload(&args, &store, Bytes::new()).unwrap();
++    let built = producer.build_payload(payload).unwrap();
++    let (block, bal) = (built.payload, Arc::new(built.block_access_list.expect("BAL")));
++    let gas = block.header.gas_used as f64;
++    let ok = built.receipts.iter().filter(|r| r.succeeded).count();
++    println!(
++        "mix: merge {} from block {first}: {} txs; built block: {} txs, {:.1}M gas, {ok} succeeded",
++        env("GARET_MERGE", "32"),
++        mix.len(),
++        block.body.transactions.len(),
++        gas / 1e6
++    );
++    let mut prev = 0;
++    for (k, r) in built.receipts.iter().enumerate() {
++        let used = r.cumulative_gas_used - prev;
++        prev = r.cumulative_gas_used;
++        if !r.succeeded && std::env::var_os("GARET_DIAG").is_some() {
++            println!("failed tx {k}: mix gl {} gu {}, used {used}", mix[k].0, mix[k].1);
++        }
++    }
++    let head: Vec<u64> = block.body.transactions.iter().take(8).map(|t| t.gas_limit()).collect();
++    let want: Vec<u64> = mix.iter().take(8).map(|t| t.0.max(21_000)).collect();
++    println!("block order check, first gas limits: block {head:?} mix {want:?}");
++
++    // Import it under each order and claim mode, interleaved, fresh store every time.
++    let orders = ["block", "desc", "4m", "alt"];
++    let reps: usize = env("GARET_REPS", "5").parse().unwrap();
++    let claims = ["rayon", "max1", "cursor"];
++    let n = orders.len() * claims.len();
++    let mut exec = vec![vec![]; n];
++    let mut total = vec![vec![]; n];
++    for r in 0..reps {
++        for j in 0..n {
++            let j = (j + r) % n;
++            let (order, claim) = (orders[j / 3], claims[j % 3]);
++            // SAFETY: the test sets these between imports, no thread reads them concurrently.
++            unsafe {
++                std::env::set_var("GARET_ORDER", order);
++                std::env::set_var("GARET_CLAIM", claim);
++            }
++            let store = store_from(&genesis).await;
++            let importer = Blockchain::new(
++                store.clone(),
++                BlockchainOptions { bal_parallel_exec_enabled: true, ..Default::default() },
++            );
++            GARET_EXEC_NS.store(0, Ordering::Relaxed);
++            let t0 = Instant::now();
++            importer.add_block_pipeline_bal(block.clone(), Some(bal.clone())).expect("import");
++            total[j].push(t0.elapsed().as_nanos() as f64);
++            let ns = GARET_EXEC_NS.load(Ordering::Relaxed);
++            assert!(ns > 0, "block did not take the parallel path");
++            exec[j].push(ns as f64);
++            let stored = store.get_block_header_by_hash(block.hash()).unwrap().unwrap();
++            assert_eq!(stored.state_root, block.header.state_root, "{order} {claim}");
++        }
++    }
++    println!(
++        "RAYON_NUM_THREADS {}, reps {reps}, medians; Mgas/s of the parallel execution step and of the whole import",
++        env("RAYON_NUM_THREADS", "default")
++    );
++    // Raw per-rep exec times (ns) for offline statistics.
++    let raw: Vec<String> = (0..n)
++        .map(|j| format!("\"{}/{}\":{:?}", orders[j / 3], claims[j % 3], exec[j]))
++        .collect();
++    println!("raw {{{}}}", raw.join(","));
++    let base = median(&mut exec[0].clone());
++    for j in 0..n {
++        let (e, t) = (median(&mut exec[j]), median(&mut total[j]));
++        println!(
++            "| {:<5} | {:<6} | {:>8.0} | {:>+6.1}% | {:>8.0} |",
++            orders[j / 3],
++            claims[j % 3],
++            gas / e * 1e3,
++            (base / e - 1.0) * 100.0,
++            gas / t * 1e3
++        );
++    }
++}
+diff --git a/test/tests/blockchain/mod.rs b/test/tests/blockchain/mod.rs
+index 023e2a1..8fc0c9a 100644
+--- a/test/tests/blockchain/mod.rs
++++ b/test/tests/blockchain/mod.rs
+@@ -37,3 +37,4 @@ mod typed_zero_transaction_tests;
+ mod withdrawals_before_requests_tests;
+ mod witness_update_order_tests;
+ mod wrong_chain_id_tests;
++mod garet_order_bench;

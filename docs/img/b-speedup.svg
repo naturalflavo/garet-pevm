@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 380" width="680" height="380" role="img" aria-label="Without a BAL: static placement plateaus">
+<style>
+.bg{fill:#ffffff}.t1{fill:#191919}.t2{fill:#666666}.grid{stroke:#e7e7e7}.axis{stroke:#c2c2c2}
+.l1{stroke:#257de0}.l2{stroke:#f47230}.l3{stroke:#00b894}.d1{fill:#257de0}.d2{fill:#f47230}.d3{fill:#00b894}
+.halo{fill:#ffffff}
+@media (prefers-color-scheme: dark){
+.bg{fill:#191919}.t1{fill:#efefef}.t2{fill:#9c9c9c}.grid{stroke:#303030}.axis{stroke:#474747}
+.l1{stroke:#338ced}.l2{stroke:#e76624}.l3{stroke:#00a888}.d1{fill:#338ced}.d2{fill:#e76624}.d3{fill:#00a888}
+.halo{fill:#191919}}
+text{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+</style>
+<rect class="bg" width="680" height="380"/>
+<text class="t1" x="16" y="28" font-size="16" font-weight="600">Without a BAL: static placement plateaus</text>
+<text class="t2" x="16" y="48" font-size="12">speedup over sequential, ~30M-gas mainnet blocks, conflicts serialize</text>
+<line class="l1" x1="16" y1="68" x2="32" y2="68" stroke-width="2" stroke-linecap="round"/>
+<text class="t2" x="38" y="72" font-size="12">whole components</text>
+<line class="l2" x1="171.2" y1="68" x2="187.2" y2="68" stroke-width="2" stroke-linecap="round"/>
+<text class="t2" x="193.2" y="72" font-size="12">capacity split</text>
+<line class="l3" x1="312.0" y1="68" x2="328.0" y2="68" stroke-width="2" stroke-linecap="round"/>
+<text class="t2" x="334.0" y="72" font-size="12">dynamic, critical path</text>
+<line class="axis" x1="64" y1="328.0" x2="500" y2="328.0" stroke-width="1"/>
+<text class="t2" x="56" y="332.0" font-size="11" text-anchor="end">0x</text>
+<line class="grid" x1="64" y1="270.0" x2="500" y2="270.0" stroke-width="1"/>
+<text class="t2" x="56" y="274.0" font-size="11" text-anchor="end">1x</text>
+<line class="grid" x1="64" y1="212.0" x2="500" y2="212.0" stroke-width="1"/>
+<text class="t2" x="56" y="216.0" font-size="11" text-anchor="end">2x</text>
+<line class="grid" x1="64" y1="154.0" x2="500" y2="154.0" stroke-width="1"/>
+<text class="t2" x="56" y="158.0" font-size="11" text-anchor="end">3x</text>
+<line class="grid" x1="64" y1="96.0" x2="500" y2="96.0" stroke-width="1"/>
+<text class="t2" x="56" y="100.0" font-size="11" text-anchor="end">4x</text>
+<text class="t2" x="64.0" y="348" font-size="11" text-anchor="middle">4</text>
+<text class="t2" x="282.0" y="348" font-size="11" text-anchor="middle">8</text>
+<text class="t2" x="500.0" y="348" font-size="11" text-anchor="middle">16</text>
+<text class="t2" x="282.0" y="370" font-size="11" text-anchor="middle">cores</text>
+<text class="t2" x="14" y="212.0" font-size="11" text-anchor="middle" transform="rotate(-90 14 212.0)">speedup</text>
+<polyline class="l1" points="64.0,173.7 282.0,160.4 500.0,159.2" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle class="halo" cx="64.0" cy="173.7" r="6"/>
+<circle class="d1" cx="64.0" cy="173.7" r="4"/>
+<circle class="halo" cx="282.0" cy="160.4" r="6"/>
+<circle class="d1" cx="282.0" cy="160.4" r="4"/>
+<circle class="halo" cx="500.0" cy="159.2" r="6"/>
+<circle class="d1" cx="500.0" cy="159.2" r="4"/>
+<polyline class="l2" points="64.0,178.9 282.0,146.5 500.0,125.6" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle class="halo" cx="64.0" cy="178.9" r="6"/>
+<circle class="d2" cx="64.0" cy="178.9" r="4"/>
+<circle class="halo" cx="282.0" cy="146.5" r="6"/>
+<circle class="d2" cx="282.0" cy="146.5" r="4"/>
+<circle class="halo" cx="500.0" cy="125.6" r="6"/>
+<circle class="d2" cx="500.0" cy="125.6" r="4"/>
+<polyline class="l3" points="64.0,137.2 282.0,109.3 500.0,107.6" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle class="halo" cx="64.0" cy="137.2" r="6"/>
+<circle class="d3" cx="64.0" cy="137.2" r="4"/>
+<circle class="halo" cx="282.0" cy="109.3" r="6"/>
+<circle class="d3" cx="282.0" cy="109.3" r="4"/>
+<circle class="halo" cx="500.0" cy="107.6" r="6"/>
+<circle class="d3" cx="500.0" cy="107.6" r="4"/>
+<text class="t1" x="518.0" y="111.6" font-size="12">3.8x dynamic, critical path</text>
+<text class="t1" x="518.0" y="129.6" font-size="12">3.5x capacity split</text>
+<text class="t1" x="518.0" y="163.2" font-size="12">2.9x whole components</text>
+</svg>

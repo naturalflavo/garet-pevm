@@ -1,0 +1,16 @@
+mix: merge 32 from block 26588607: 7546 txs; built block: 7546 txs, 919.3M gas, 7532 succeeded
+block order check, first gas limits: block [346998, 21000, 21000, 21000, 21000, 21000, 21000, 21000] mix [346998, 21000, 21000, 21000, 21000, 21000, 21000, 21000]
+RAYON_NUM_THREADS 8, reps 5, medians; Mgas/s of the parallel execution step and of the whole import
+| block | rayon  |    32369 |   +0.0% |    17721 |
+| block | max1   |    32117 |   -0.8% |    17357 |
+| block | cursor |    35464 |   +9.6% |    17393 |
+| desc  | rayon  |    28329 |  -12.5% |    15935 |
+| desc  | max1   |    31663 |   -2.2% |    16895 |
+| desc  | cursor |    33757 |   +4.3% |    17367 |
+| 4m    | rayon  |    29903 |   -7.6% |    16369 |
+| 4m    | max1   |    33075 |   +2.2% |    17350 |
+| 4m    | cursor |    34075 |   +5.3% |    18035 |
+| alt   | rayon  |    27638 |  -14.6% |    15132 |
+| alt   | max1   |    31524 |   -2.6% |    16991 |
+| alt   | cursor |    33534 |   +3.6% |    17758 |
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1460 filtered out; finished in 6.83s
