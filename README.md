@@ -149,7 +149,8 @@ per thread and only swaps in each tx's pre-state, block and tx, instead of build
 Not measured: state I/O, signature recovery, merging results, building the access list.
 revm 43 needs Rust 1.91 (pinned in `rust-toolchain.toml`).
 `results/wallclock-repeats/` keeps earlier repeats of the same measurement (older runs lack
-the newer orders and columns); `run7` also holds the `--reuse-evm` files; `run8` the allocator and `--batch` checks.
+the newer orders and columns); `run7` also holds the `--reuse-evm` files; `run8` the allocator and `--batch` checks; `run9` system allocator vs mimalloc
+(`cargo run --release --features mimalloc --bin wallclock ...`).
 
 ## License
 

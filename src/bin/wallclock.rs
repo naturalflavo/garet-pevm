@@ -16,6 +16,10 @@
 //! `--batch K` makes a thread claim K txs at a time from the shared counter, to see whether the
 //! counter itself is contended.
 
+#[cfg(feature = "mimalloc")]
+#[global_allocator]
+static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 use garet_pevm::{list_schedule, sorted_desc, Block as SimBlock, Predictor};
 use revm::{
     bytecode::Bytecode,
