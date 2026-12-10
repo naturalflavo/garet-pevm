@@ -135,7 +135,7 @@ in memory and times the orders above for real.
 # Each tx's full pre-state, contract code included (what a validator holding the access list
 # sees). Same free endpoint; ~1 h and ~280 MB for 300 blocks. Writes data/code.jsonl too.
 python3 scripts/fetch_exec.py --start 26588575 --end 26588874 --out data/exec-26588874.jsonl
-cargo run --release --bin wallclock -- data/exec-26588874.jsonl data/26588874.jsonl [--merge 8] [--private-code] [--reuse-evm] [--batch 8]
+cargo run --release --bin wallclock -- data/exec-26588874.jsonl data/26588874.jsonl [--merge 8] [--private-code] [--reuse-evm] [--batch 8] [--detail] [--qos background]
 ```
 
 Each tx runs on its own pre-state, so order cannot change results; the run checks gas used
@@ -146,11 +146,15 @@ and the rest, so a slowdown can be told apart from idle cores. `--private-code` 
 tx its own copy of contract code instead of revm's shared `Arc`. `--reuse-evm` builds one EVM
 per thread and only swaps in each tx's pre-state, block and tx, instead of building one per tx.
 `--batch K` makes a thread claim K txs at a time, to see whether the shared counter is contended.
+`--detail` traces every small tx (thread, start, duration, how many small txs ran at once) and
+compares each tx's first run with the warm median. `--qos background` (macOS) runs all threads at
+background QoS, which keeps them on the efficiency cores, so every thread runs on one core type.
 Not measured: state I/O, signature recovery, merging results, building the access list.
 revm 43 needs Rust 1.91 (pinned in `rust-toolchain.toml`).
 `results/wallclock-repeats/` keeps earlier repeats of the same measurement (older runs lack
 the newer orders and columns); `run7` also holds the `--reuse-evm` files; `run8` the allocator and `--batch` checks; `run9` system allocator vs mimalloc
-(`cargo run --release --features mimalloc --bin wallclock ...`).
+(`cargo run --release --features mimalloc --bin wallclock ...`); `run10` `--detail` at 4–8 threads;
+`run11` the same on efficiency cores only (`--qos background`, 4–6 threads).
 
 ## License
 

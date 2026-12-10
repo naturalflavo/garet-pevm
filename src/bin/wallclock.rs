@@ -7,7 +7,7 @@
 //!   2. whole blocks on N threads that take txs from one shared queue in a given order.
 //! No state I/O, no sender recovery, no state merge: pure execution, like ethresear.ch 23632.
 //!
-//!   cargo run --release --bin wallclock -- data/exec-26588874.jsonl data/26588874.jsonl [--threads 2,4,6,8,12] [--merge K] [--reps 5] [--private-code] [--reuse-evm] [--batch K]
+//!   cargo run --release --bin wallclock -- data/exec-26588874.jsonl data/26588874.jsonl [--threads 2,4,6,8,12] [--merge K] [--reps 5] [--private-code] [--reuse-evm] [--batch K] [--detail] [--qos background]
 //!
 //! revm's `Bytecode` is an `Arc`, so txs calling the same contract share one reference count.
 //! `--private-code` gives every tx its own copy, to see what that sharing costs.
@@ -15,6 +15,10 @@
 //! what building an EVM for every tx (frame stack, memory buffer, journal) costs.
 //! `--batch K` makes a thread claim K txs at a time from the shared counter, to see whether the
 //! counter itself is contended.
+//! `--detail` also traces every small tx in block order and gasLimit desc: its slowdown per thread,
+//! by how many small txs ran at the same moment, and by when in the run it started.
+//! `--qos background` (macOS) runs every thread, the single-thread baseline included, at background
+//! QoS, which keeps them on the efficiency cores, so all threads run on one kind of core.
 
 #[cfg(feature = "mimalloc")]
 #[global_allocator]
@@ -209,6 +213,7 @@ fn time_runs(jobs: &[Job], runs: &[&[usize]], n: usize, cfg: &CfgEnv, reuse: boo
     std::thread::scope(|s| {
         for _ in 0..n {
             s.spawn(|| {
+                set_qos();
                 let mut ev = reuse.then(|| new_evm(&jobs[0], cfg));
                 for (r, order) in runs.iter().enumerate() {
                     barrier.wait();
@@ -239,6 +244,77 @@ fn time_runs(jobs: &[Job], runs: &[&[usize]], n: usize, cfg: &CfgEnv, reuse: boo
         }
     });
     times
+}
+
+/// One run of `order` on `n` threads, like `time_runs`, recording every tx:
+/// (thread, start ns from the run start, duration ns, small txs in flight when it started incl. itself).
+fn trace(jobs: &[Job], order: &[usize], n: usize, cfg: &CfgEnv, reuse: bool) -> (u128, Vec<(usize, usize, u64, u64, usize)>) {
+    let next = AtomicUsize::new(0);
+    let in_flight = AtomicUsize::new(0);
+    let barrier = Barrier::new(n + 1);
+    let recs = std::sync::Mutex::new(vec![]);
+    let mut wall = 0;
+    std::thread::scope(|s| {
+        for t in 0..n {
+            let (next, in_flight, barrier, recs) = (&next, &in_flight, &barrier, &recs);
+            s.spawn(move || {
+                set_qos();
+                let mut ev = reuse.then(|| new_evm(&jobs[0], cfg));
+                let mut mine = vec![];
+                barrier.wait();
+                let start = Instant::now();
+                loop {
+                    let i = next.fetch_add(1, Relaxed);
+                    if i >= order.len() {
+                        break;
+                    }
+                    let k = order[i];
+                    let small = jobs[k].gu <= SMALL;
+                    let c = if small { in_flight.fetch_add(1, Relaxed) + 1 } else { in_flight.load(Relaxed) };
+                    let t0 = Instant::now();
+                    std::hint::black_box(exec(&mut ev, &jobs[k], cfg));
+                    let d = t0.elapsed().as_nanos() as u64;
+                    if small {
+                        in_flight.fetch_sub(1, Relaxed);
+                    }
+                    mine.push((t, k, (t0 - start).as_nanos() as u64, d, c));
+                }
+                recs.lock().unwrap().extend(mine);
+                barrier.wait();
+            });
+        }
+        barrier.wait();
+        let t0 = Instant::now();
+        barrier.wait();
+        wall = t0.elapsed().as_nanos();
+    });
+    (wall, recs.into_inner().unwrap())
+}
+
+/// `--detail` sums for one thread count and order; each pair is [Σ traced ns, Σ single-tx ns] of small txs.
+#[derive(Default, Clone)]
+struct Detail {
+    threads: Vec<f64>,         // per-thread slowdown, sorted within a run, summed over runs
+    runs: usize,
+    conc: Vec<[u128; 2]>,      // by small txs in flight (1..=n)
+    decile: [[u128; 2]; 10],   // by start time, tenth of the run
+    small_share: [u128; 10],   // Σ small-tx ns started in each tenth, to see where small txs run
+}
+
+/// macOS QoS class for the calling thread (0 = leave as is). Background keeps a thread on the
+/// efficiency cores on Apple silicon.
+static QOS: AtomicUsize = AtomicUsize::new(0);
+fn set_qos() {
+    #[cfg(target_os = "macos")]
+    {
+        extern "C" {
+            fn pthread_set_qos_class_self_np(qos: u32, rel: i32) -> i32;
+        }
+        let q = QOS.load(Relaxed) as u32;
+        if q != 0 {
+            assert_eq!(unsafe { pthread_set_qos_class_self_np(q, 0) }, 0, "pthread_set_qos_class_self_np");
+        }
+    }
 }
 
 fn median(mut v: Vec<u128>) -> u128 {
@@ -329,7 +405,7 @@ struct Acc {
 
 fn main() {
     let mut threads = vec![2, 4, 6, 8, 12];
-    let (mut merge, mut reps, mut private, mut reuse, mut batch) = (1usize, 5usize, false, false, 1usize);
+    let (mut merge, mut reps, mut private, mut reuse, mut batch, mut detail) = (1usize, 5usize, false, false, 1usize, false);
     let mut paths = vec![];
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
@@ -341,11 +417,13 @@ fn main() {
             "--private-code" => private = true,
             "--reuse-evm" => reuse = true,
             "--batch" => batch = val().parse::<usize>().unwrap().max(1),
+            "--detail" => detail = true,
+            "--qos" => QOS.store(match val().as_str() { "background" => 0x09, "utility" => 0x11, "default" => 0x15, q => panic!("--qos {q}?") }, Relaxed),
             _ => paths.push(a),
         }
     }
     let [exec_path, sim_path] = &paths[..] else {
-        eprintln!("usage: wallclock <exec-END.jsonl> <END.jsonl> [--threads 2,4,6,8,12] [--merge K] [--reps 5] [--private-code] [--reuse-evm] [--batch K]");
+        eprintln!("usage: wallclock <exec-END.jsonl> <END.jsonl> [--threads 2,4,6,8,12] [--merge K] [--reps 5] [--private-code] [--reuse-evm] [--batch K] [--detail] [--qos background]");
         std::process::exit(2);
     };
 
@@ -369,6 +447,7 @@ fn main() {
         b.txs.iter().for_each(|t| predictor.observe(t));
     }
 
+    set_qos(); // the single-thread baseline runs here
     let mut cfg = CfgEnv::new_with_spec(SpecId::OSAKA);
     cfg.chain_id = 1;
 
@@ -382,6 +461,8 @@ fn main() {
     let mut alone = [0u128; 2]; // Σ single-tx times: small txs, the rest
     let mut seq_busy = [0u128; 2]; // the same, executed as whole blocks on one thread
     let mut proxy_err = (0f64, 0usize); // Σ_block Σ|t − g·T/G| / T
+    let mut cold = [[0u128; 2]; 2]; // [small, rest]: [Σ first execution ns, Σ median ns]
+    let mut det: Vec<[Detail; 2]> = threads.iter().map(|&n| std::array::from_fn(|_| Detail { conc: vec![[0; 2]; n + 1], ..Default::default() })).collect();
     let mut by_label: HashMap<String, (f64, u64, u64)> = HashMap::new(); // label -> (Σ excess time share, Σ ns, Σ gas)
     let mut blocks_done = 0;
 
@@ -389,8 +470,11 @@ fn main() {
         // 1. each tx alone: correctness and its own time (median of reps)
         let mut time = Vec::with_capacity(jobs.len());
         let mut ev = reuse.then(|| new_evm(&jobs[0], &cfg));
+        let mut first = Vec::with_capacity(jobs.len());
         for j in &jobs {
+            let t0 = Instant::now();
             let (g, ok) = exec(&mut ev, j, &cfg);
+            first.push(t0.elapsed().as_nanos());
             n_tx += 1;
             gas_ok += (g == j.gu) as usize;
             if g != j.gu {
@@ -417,8 +501,10 @@ fn main() {
         }
         proxy_err.0 += err / total_t as f64;
         proxy_err.1 += 1;
-        for (j, &t) in jobs.iter().zip(&time) {
+        for ((j, &t), &f) in jobs.iter().zip(&time).zip(&first) {
             alone[(j.gu > SMALL) as usize] += t as u128;
+            cold[(j.gu > SMALL) as usize][0] += f;
+            cold[(j.gu > SMALL) as usize][1] += t as u128;
         }
         let mean_busy = |runs: &[[u128; 3]], c: usize| runs.iter().map(|r| r[c + 1]).sum::<u128>() / runs.len() as u128;
 
@@ -451,6 +537,38 @@ fn main() {
                 a.bound += bound_t as u128;
                 a.model += list_schedule(o, &time, n) as f64 / bound_t as f64;
                 a.gas_model += list_schedule(o, &gas, n) as f64 / bound_g as f64;
+            }
+        }
+        if detail {
+            for (ti, &n) in threads.iter().enumerate() {
+                let ords = orders(&jobs, &time, n);
+                for _ in 0..reps {
+                    for (d, oi) in det[ti].iter_mut().zip([0usize, 3]) {
+                        let (wall, recs) = trace(&jobs, &ords[oi], n, &cfg, reuse);
+                        let mut per = vec![[0u128; 2]; n];
+                        for &(t, k, st, dur, c) in &recs {
+                            if jobs[k].gu > SMALL {
+                                continue;
+                            }
+                            let a = time[k] as u128;
+                            let tenth = ((st as u128 * 10 / wall.max(1)) as usize).min(9);
+                            for v in [&mut per[t], &mut d.conc[c.min(n)], &mut d.decile[tenth]] {
+                                v[0] += dur as u128;
+                                v[1] += a;
+                            }
+                            d.small_share[tenth] += dur as u128;
+                        }
+                        let mut r: Vec<f64> = per.iter().filter(|p| p[1] > 0).map(|p| p[0] as f64 / p[1] as f64).collect();
+                        r.sort_by(|a, b| a.partial_cmp(b).unwrap());
+                        if r.len() == n {
+                            if d.threads.is_empty() {
+                                d.threads = vec![0.0; n];
+                            }
+                            d.threads.iter_mut().zip(&r).for_each(|(s, x)| *s += x);
+                            d.runs += 1;
+                        }
+                    }
+                }
             }
         }
         blocks_done += 1;
@@ -527,6 +645,7 @@ fn main() {
         seq_time.len(), if private { "copied for every tx (--private-code)" } else { "shared between txs, as revm and clients cache it" });
     println!("- EVM: {}", if reuse { "one per thread, reused for every tx (--reuse-evm)" } else { "built for every tx" });
     println!("- txs claimed from the shared counter: {batch} at a time");
+    println!("- thread QoS: {}", match QOS.load(Relaxed) { 0 => "unchanged", 0x09 => "background (efficiency cores)", 0x11 => "utility", _ => "default" });
     println!("- re-execution matches the receipt: gas used {:.2}% of txs, success flag {:.2}%",
         100.0 * gas_ok as f64 / n_tx as f64, 100.0 * status_ok as f64 / n_tx as f64);
     println!("- one thread, each tx alone (median of {reps}): {:.0} Mgas/s; whole block in order: {:.0} Mgas/s",
@@ -541,6 +660,8 @@ fn main() {
     for (l, (e, ns, gas)) in worst.iter().take(5) {
         println!("  - `{l}`: {:.2} blocks' worth, {:.1}× the average ns/gas", e, (*ns as f64 / *gas as f64) / (t as f64 / g as f64));
     }
+    println!("- first execution of each tx vs the median of the next {reps} (cold vs warm caches): small {:.2}×, rest {:.2}×",
+        cold[0][0] as f64 / cold[0][1] as f64, cold[1][0] as f64 / cold[1][1] as f64);
     for (ti, &n) in threads.iter().enumerate() {
         println!("\n### {n} threads\n");
         println!("Lower bound from the measured single-tx times: {:.2}x over one thread. \
@@ -557,6 +678,28 @@ fn main() {
             println!("| {name} | {:.0} | {:.2}x | {:+.1}% | {:.3} | {:.2}× | {:.2}× | {:.1}% | {:.3} | {:.3} |",
                 g as f64 / a.real as f64 * 1e3, seq_real as f64 / a.real as f64, 100.0 * (base / a.real as f64 - 1.0),
                 a.m / k, ratio(a.busy, 0), ratio(a.busy, 1), 100.0 * idle, a.model / k, a.gas_model / k);
+        }
+    }
+    if detail {
+        let r = |v: [u128; 2]| if v[1] == 0 { "–".to_string() } else { format!("{:.2}×", v[0] as f64 / v[1] as f64) };
+        println!("\n## Small-tx slowdown in detail (--detail; block order vs gasLimit desc)\n");
+        println!("Slowdown: Σ time a small tx took in the run over Σ its single-tx time.\n");
+        for (ti, &n) in threads.iter().enumerate() {
+            let [b, d] = &det[ti];
+            let row = |x: &Detail| x.threads.iter().map(|s| format!("{:.2}", s / x.runs.max(1) as f64)).collect::<Vec<_>>().join(" ");
+            println!("### {n} threads\n");
+            println!("- per thread, slowest last (mean over {} runs): block order {}; gasLimit desc {}", b.runs, row(b), row(d));
+            println!("\n| small txs in flight | block order | gasLimit desc | share of desc small-tx time |\n|---:|---:|---:|---:|");
+            let tot: u128 = d.conc.iter().map(|v| v[0]).sum();
+            for c in 1..=n {
+                println!("| {c} | {} | {} | {:.0}% |", r(b.conc[c]), r(d.conc[c]), 100.0 * d.conc[c][0] as f64 / tot.max(1) as f64);
+            }
+            println!("\n| start, tenth of the run | block order | gasLimit desc | share of desc small-tx time |\n|---:|---:|---:|---:|");
+            let tot: u128 = d.small_share.iter().sum();
+            for t in 0..10 {
+                println!("| {} | {} | {} | {:.0}% |", t + 1, r(b.decile[t]), r(d.decile[t]), 100.0 * d.small_share[t] as f64 / tot.max(1) as f64);
+            }
+            println!();
         }
     }
 }
