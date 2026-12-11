@@ -154,7 +154,8 @@ revm 43 needs Rust 1.91 (pinned in `rust-toolchain.toml`).
 `results/wallclock-repeats/` keeps earlier repeats of the same measurement (older runs lack
 the newer orders and columns); `run7` also holds the `--reuse-evm` files; `run8` the allocator and `--batch` checks; `run9` system allocator vs mimalloc
 (`cargo run --release --features mimalloc --bin wallclock ...`); `run10` `--detail` at 4–8 threads;
-`run11` the same on efficiency cores only (`--qos background`, 4–6 threads).
+`run11` the same on efficiency cores only (`--qos background`, 4–6 threads); `run12` the same on a
+Ryzen 7 5700X (8 cores of one type, WSL2, one logical CPU per core via `taskset`).
 
 ## License
 
