@@ -77,5 +77,42 @@ descending order:
   Against `block/cursor`, `4m` was faster or no different in all 21 cases, `desc` slower in 2 ~1G cases.
 - Single mainnet-sized blocks take 1-3 ms per step and are noisy (CV 9-23%).
 
-Limits: one machine; synthetic execution (a GAS loop, not real contract code, and no state reads
+### Ryzen 7 5700X (run 4)
+
+AMD Ryzen 7 5700X (8 cores of one type, 16 hardware threads), WSL2 Ubuntu 24.04, same commit, patch
+and blocks. 4 and 8 threads pinned to one logical CPU per core with `taskset`, 16 threads unpinned
+(SMT siblings included). `results/run4-ryzen`, main against the cursor:
+
+| blocks merged | group | threads | reps | block order, rayon | main: desc, rayon | PR: desc, cursor | PR vs main | p (Mann-Whitney) |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 32 | 0 | 4 | 15 | 15625 | 11440 | 16202 | +41.6% | 3.4e-06 |
+| 32 | 0 | 8 | 15 | 25065 | 13890 | 22820 | +64.3% | 3.4e-06 |
+| 32 | 0 | 16 | 15 | 30815 | 15966 | 30986 | +94.1% | 3.4e-06 |
+| 32 | 1 | 4 | 15 | 15304 | 13306 | 15249 | +14.6% | 6.8e-05 |
+| 32 | 1 | 8 | 15 | 23318 | 17870 | 21922 | +22.7% | 5.7e-05 |
+| 32 | 1 | 16 | 15 | 30447 | 29342 | 30876 | +5.2% | 1.5e-01 |
+| 8 | 0 | 4 | 15 | 14820 | 12317 | 16138 | +31.0% | 3.4e-06 |
+| 8 | 0 | 8 | 15 | 24537 | 22467 | 23720 | +5.6% | 5.1e-02 |
+| 8 | 0 | 16 | 15 | 26144 | 20027 | 30383 | +51.7% | 5.7e-05 |
+| 8 | 1 | 4 | 15 | 14845 | 12001 | 15840 | +32.0% | 3.4e-06 |
+| 8 | 1 | 8 | 15 | 21509 | 15220 | 25174 | +65.4% | 3.4e-06 |
+| 8 | 1 | 16 | 15 | 25841 | 26810 | 28124 | +4.9% | 6.8e-02 |
+| 1 | 0 | 4 | 31 | 13679 | 12310 | 15917 | +29.3% | 5.1e-08 |
+| 1 | 0 | 8 | 31 | 14711 | 14599 | 19517 | +33.7% | 1.5e-04 |
+| 1 | 0 | 16 | 31 | 11260 | 13249 | 15330 | +15.7% | 3.4e-06 |
+| 1 | 1 | 4 | 31 | 11415 | 14197 | 15798 | +11.3% | 3.4e-02 |
+| 1 | 1 | 8 | 31 | 12236 | 16901 | 16421 | -2.8% | 8.5e-01 |
+| 1 | 1 | 16 | 31 | 10672 | 12964 | 14594 | +12.6% | 5.8e-07 |
+| 1 | 2 | 4 | 31 | 13920 | 10223 | 15302 | +49.7% | 3.4e-10 |
+| 1 | 2 | 8 | 31 | 15436 | 15265 | 20522 | +34.4% | 2.8e-04 |
+| 1 | 2 | 16 | 31 | 13854 | 14899 | 17100 | +14.8% | 1.1e-04 |
+
+- The cursor was faster than main in 17 of 21 cases (p < 0.05); the other 4 did not differ.
+- Start order with the cursor on ~1G blocks: at 8 pinned threads the full descending sort was
+  slower than block order (−8.0%, p = 0.03, and −6.1%, p = 0.03) and `4m` faster than `desc`
+  (+9.8%, p = 0.01, and +6.1%, p = 0.14); at 4 and 16 threads none of these differed. So here,
+  unlike the revm harness on the same machine, the full sort's loss at 8 threads remains with one
+  kind of core. Why the two disagree is not known.
+
+Limits: two machines; synthetic execution (a GAS loop, not real contract code, and no state reads
 beyond one slot per transaction); no conflicts, so nothing is re-executed.

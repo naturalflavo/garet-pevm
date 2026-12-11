@@ -1,0 +1,65 @@
+warning: unused workspace dependency `clap_complete`
+   --> Cargo.toml:143:1
+    |
+143 | clap_complete = "4.5.17"
+    | ^^^^^^^^^^^^^
+    |
+    = note: `cargo::unused_workspace_dependencies` is set to `warn` by default
+help: consider removing the workspace dependency `clap_complete`
+warning: workspace (manifest) generated 1 warning
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/guest-program/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+86 ~ path = "./src/lib.rs"
+87 + [lints]
+88 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+86 ~ path = "./src/lib.rs"
+87 + [lints]
+   |
+warning: `ethrex-guest-program` (manifest) generated 1 warning
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> tooling/repl/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+29 ~ jsonwebtoken = "9"
+30 + [lints]
+31 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+29 ~ jsonwebtoken = "9"
+30 + [lints]
+   |
+warning: `ethrex-repl` (manifest) generated 1 warning
+    Finished `release` profile [optimized] target(s) in 3.00s
+warning: the following packages contain code that will be rejected by a future version of Rust: proc-macro-error2 v2.0.1
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+     Running tests/tests.rs (target/release/build/ethrex-test/9fcbcff7790b0a0e/out/ethrex_tests-9fcbcff7790b0a0e)
+
+running 1 test
+mix: merge 32 from block 26588607: 7546 txs; built block: 7546 txs, 919.3M gas, 7532 succeeded
+block order check, first gas limits: block [346998, 21000, 21000, 21000, 21000, 21000, 21000, 21000] mix [346998, 21000, 21000, 21000, 21000, 21000, 21000, 21000]
+RAYON_NUM_THREADS 16, reps 15, medians; Mgas/s of the parallel execution step and of the whole import
+raw {"block/rayon":[50389337.0, 30602729.0, 29215420.0, 29296792.0, 30193414.0, 28152771.0, 30595188.0, 30890110.0, 32649203.0, 28139889.0, 27877511.0, 31978128.0, 30198417.0, 29347397.0, 29894358.0],"block/max1":[50365818.0, 32909706.0, 32557987.0, 30413347.0, 31824159.0, 31143297.0, 32423897.0, 31788868.0, 32292173.0, 31943016.0, 33135185.0, 31429740.0, 31697275.0, 34160729.0, 33588459.0],"block/cursor":[35043713.0, 34531955.0, 29644446.0, 30491194.0, 30346432.0, 30239173.0, 29075297.0, 29133018.0, 30541623.0, 28920999.0, 29129348.0, 28322561.0, 29695039.0, 30478350.0, 29251118.0],"desc/rayon":[36517177.0, 31953635.0, 32015314.0, 33623307.0, 31143685.0, 29498853.0, 31988268.0, 29277807.0, 29917357.0, 31379874.0, 28956304.0, 31535510.0, 31330289.0, 28967335.0, 30519446.0],"desc/max1":[36096090.0, 30259569.0, 32997706.0, 31078808.0, 33904245.0, 36019890.0, 32845630.0, 31262673.0, 31506690.0, 32767467.0, 31883052.0, 32829342.0, 34511936.0, 30594351.0, 32977021.0],"desc/cursor":[29700193.0, 33436624.0, 28528475.0, 28317316.0, 31904019.0, 31337218.0, 29773975.0, 29482454.0, 30665330.0, 28964340.0, 30169836.0, 31168329.0, 28736112.0, 29243540.0, 33802333.0],"4m/rayon":[44431922.0, 46130459.0, 40809698.0, 40143363.0, 38598284.0, 39041020.0, 41525076.0, 39589864.0, 39789782.0, 41517203.0, 37482431.0, 41905315.0, 39455503.0, 39241232.0, 40734177.0],"4m/max1":[36568974.0, 32038572.0, 32130031.0, 30422971.0, 30009402.0, 30786932.0, 33258327.0, 31032567.0, 30102771.0, 30851230.0, 32103730.0, 32695574.0, 32643787.0, 30866573.0, 32761925.0],"4m/cursor":[33917283.0, 29359961.0, 30162426.0, 35407850.0, 31385019.0, 31039341.0, 28940420.0, 29150315.0, 29752402.0, 28947723.0, 29172704.0, 30152435.0, 31154339.0, 29633123.0, 30869002.0],"alt/rayon":[32413595.0, 32689104.0, 31055378.0, 33624571.0, 29582795.0, 29703461.0, 31118079.0, 29424830.0, 34348225.0, 30638606.0, 28874352.0, 30753902.0, 30831015.0, 30919424.0, 29486713.0],"alt/max1":[33258976.0, 33479812.0, 33881713.0, 32456393.0, 32193250.0, 33404675.0, 31779151.0, 32794517.0, 33044739.0, 30444640.0, 31828735.0, 31111945.0, 31258098.0, 31508947.0, 35520089.0],"alt/cursor":[35838365.0, 28461102.0, 31961745.0, 31406045.0, 29137631.0, 29968791.0, 29712075.0, 27844497.0, 29868185.0, 28773971.0, 32874847.0, 30600983.0, 29350505.0, 29793230.0, 29141585.0]}
+| block | rayon  |    30448 |   +0.0% |    12974 |
+| block | max1   |    28469 |   -6.5% |    12654 |
+| block | cursor |    30959 |   +1.7% |    13063 |
+| desc  | rayon  |    29343 |   -3.6% |    12776 |
+| desc  | max1   |    28004 |   -8.0% |    12558 |
+| desc  | cursor |    30877 |   +1.4% |    12697 |
+| 4m    | rayon  |    22901 |  -24.8% |    11600 |
+| 4m    | max1   |    28695 |   -5.8% |    12756 |
+| 4m    | cursor |    30490 |   +0.1% |    12847 |
+| alt   | rayon  |    29819 |   -2.1% |    12560 |
+| alt   | max1   |    28325 |   -7.0% |    12427 |
+| alt   | cursor |    30857 |   +1.3% |    12584 |
+test blockchain::garet_order_bench::garet_order_bench ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1460 filtered out; finished in 56.87s
+
