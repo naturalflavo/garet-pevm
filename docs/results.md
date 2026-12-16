@@ -107,6 +107,23 @@
 - EntryPoint 주소: v0.6·v0.7은 [eth-infinitism v0.7.0 릴리스](https://github.com/eth-infinitism/account-abstraction/releases/tag/v0.7.0)·[Alchemy 문서](https://docs.alchemy.com/reference/eth-supportedentrypoints). 0x4337…ff108은 자료마다 v0.8·v0.9로 엇갈린다.
 - 이 분석은 ethresear.ch 글 [t/26399](https://ethresear.ch/t/26399)의 질문(환불·자기 송금·7702·대납 흐름이 얼마나 되는가)에 답하려고 했다.
 
+**실패한 tx 고치기와 보존 법칙 추정** [확인, 네 구간]: 네 구간 각각에서 블록 receipt와 prestate diff를 다시 받아 세 가지를 비교했다(`scripts/try_revert_fix.py`, 결과 `results/revert-fix-<구간>.txt`). 칸은 Σ\|추정 − gasUsed\| ÷ Σ gasUsed / 정확히 일치한 tx 비율이다.
+
+| 구간 (tx 수) | 기존 잔액 역산 | A | B | C |
+|---|---:|---:|---:|---:|
+| 25936074 (61,659) | 9.16% / 95.59% | 12.25% / 92.27% | 9.48% / 95.47% | 0.00% / 100% |
+| 26370474 (76,944) | 11.81% / 97.08% | 18.40% / 93.28% | 12.10% / 97.01% | 0.00% / 100% |
+| 26534874 (95,088) | 11.90% / 97.20% | 17.37% / 93.90% | 12.29% / 97.07% | 0.00% / 100% |
+| 26588874 (69,213) | 12.49% / 96.55% | 19.01% / 92.60% | 12.41% / 96.65% | 0.00% / 100% |
+
+- A: 수신자 잔액이 그대로면 value를 빼지 않는다. value를 그대로 넘기는 라우터(잔액 순변화 0)에서 성공한 tx 2,676–3,741건에 잘못 걸린다.
+- B: 송신자·수수료 수취인 말고 잔액이 바뀐 계정이 없으면 value를 빼지 않는다. 실패한 tx는 모두 잡지만, 컨트랙트가 value를 수수료 수취인에게 넘기는 성공 tx(79–160건)에도 걸린다. 26588874 구간에서 걸린 57건 중 54건이 그랬다(빌더 팁으로 보임 [해석]). 네 구간 중 세 곳에서 기존보다 나쁘다.
+- C: 그 index의 모든 잔액 변화 합 = −(gasUsed × baseFee + blob fee). 송신자를 따로 보지 않는다. tx 안에서 ETH는 생기거나 사라지지 않으므로, 모든 계정이 함께 잃은 양이 소각된 양이다. 그 tx에서 삭제된 계정은 잔액이 0이 된 것으로 센다. 네 구간 302,904건 모두 정확했다.
+- C의 비용 [해석]: 송신자뿐 아니라 그 index에서 잔액이 바뀐 모든 계정의 직전 잔액이 필요하다. 블록 안 이전 index 기록이 없으면 부모 상태를 읽어야 한다.
+- 근거 [확인, 스펙 문구]: EIP-7928(Last Call)은 tx에서 잔액이 그대로인 계정을 `balance_changes`에서 빼고, 실패한 tx는 송신자와 수수료 수취인의 최종 잔액만 남긴다. [EIP-7928](https://github.com/ethereum/EIPs/blob/master/EIPS/eip-7928.md)
+- 관련 제안 [확인]: BAL에 tx별 gas used 목록을 넣자는 [execution-specs PR #1723](https://github.com/ethereum/execution-specs/pull/1723)은 2026-01-08 닫혔고 2026-10-02 "closed and declined"로 확인됐다. C가 맞다면 그 값은 지금 BAL에서 계산된다 [해석].
+- Glamsterdam [확인]: [EIP-7778](https://github.com/ethereum/EIPs/blob/master/EIPS/eip-7778.md)·[EIP-8037](https://github.com/ethereum/EIPs/blob/master/EIPS/eip-8037.md)은 블록 가스 집계를 바꾸지만(환불 미차감, 실행·상태 두 차원), 사용자는 환불을 계속 받는다. 그래서 C가 내놓는 값은 receipt의 gas used(환불·calldata floor 반영)이고, 블록 집계용 가스와 다르다 [해석]. 소각액이 계속 baseFee × tx gas used인지는 [미확인].
+
 **BAL만으로 계산할 수 있는가** [확인, 스펙 문구]: EIP-7928은 송신자의 tx 직후 잔액을 `balance_changes`에 기록하도록 정한다("Transaction senders (gas + value)", 가스 환불 후 최종 잔액). tx의 value, 가격 필드, blob 수는 tx 자체에 있다. 직전 잔액은 같은 블록의 이전 index 기록이나 부모 상태에서 얻는다.
 
 - 부모 상태를 읽는 것은 추가 I/O다. 다만 송신자 계정은 nonce·잔액 검증 때문에 어차피 읽는다 [해석].
