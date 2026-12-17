@@ -140,7 +140,8 @@ Apple M3 Pro, `results/c-m3pro` (full table with every variant in `summary.md`):
 - Inflated gas limits, with the cursor: `desc` falls to block order. `used` is +24% to +60% on
   single blocks (p ≤ 5e-4; +5% and +10% in two of the 12-thread cases), +3% to +10% on 240M
   blocks, and −0.1% to −5% on 1G blocks, where start order matters little with the cursor.
-- The estimate runs before the dispatch step and is not in these numbers: 14-30 µs on single
-  blocks (1-2% of the step), 3.7-4.3 ms on 1G blocks (about 16%).
+- The estimate runs before the dispatch step and is not in these numbers: 12-30 µs on single
+  blocks at 8 and 12 threads (1-2% of the step), 90-400 µs on single blocks at 4 threads (cause
+  not known), 3.7-4.3 ms on 1G blocks (about 16%).
 - With the rayon iterator instead of the cursor, `used` was 5-42% slower than `desc` in 20 of 21
   normal cases and up to 64% slower under the attack.
