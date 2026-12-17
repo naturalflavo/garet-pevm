@@ -116,3 +116,31 @@ and blocks. 4 and 8 threads pinned to one logical CPU per core with `taskset`, 1
 
 Limits: two machines; synthetic execution (a GAS loop, not real contract code, and no state reads
 beyond one slot per transaction); no conflicts, so nothing is re-executed.
+
+## Gas used from the BAL (run 5)
+
+`garet-order-bench-c.patch` (same commit) adds a third start order, `used`: gas used descending,
+where each transaction's gas used comes from the BAL alone. ETH is conserved inside a transaction,
+so what all accounts lose net at index i is what was burned: gas_used × base fee (the bench block
+has no blob transactions). Pre-balances come from the previous BAL change or the parent state.
+`GARET_ATTACK=limits` moves the heaviest transaction to the end of the block and sets every gas
+limit to 2^24, so sorting by gas limit gives block order. Ties keep block order in both sorts.
+
+```sh
+git -C <ethrex> checkout 952d319a63f9b84308c71c9991335fee3c84fd8a
+git -C <ethrex> apply <this folder>/garet-order-bench-c.patch
+ethrex/run_c.sh <ethrex> <out dir>    # idle machine; about 7 min after the build
+```
+
+Apple M3 Pro, `results/c-m3pro` (full table with every variant in `summary.md`):
+
+- The estimate matched the receipts on every transaction of all 42 blocks.
+- Normal blocks, with the cursor: `used` and `desc` within ±3.7% in 18 of 21 cases (p ≥ 0.02).
+  The other 3 (single blocks, 8 and 12 threads) had `used` 16-22% slower, p = 0.02-0.7, CV 15-30%.
+- Inflated gas limits, with the cursor: `desc` falls to block order. `used` is +24% to +60% on
+  single blocks (p ≤ 5e-4; +5% and +10% in two of the 12-thread cases), +3% to +10% on 240M
+  blocks, and −0.1% to −5% on 1G blocks, where start order matters little with the cursor.
+- The estimate runs before the dispatch step and is not in these numbers: 14-30 µs on single
+  blocks (1-2% of the step), 3.7-4.3 ms on 1G blocks (about 16%).
+- With the rayon iterator instead of the cursor, `used` was 5-42% slower than `desc` in 20 of 21
+  normal cases and up to 64% slower under the attack.

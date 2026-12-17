@@ -1,0 +1,62 @@
+warning: unused workspace dependency `clap_complete`
+   --> Cargo.toml:143:1
+    |
+143 | clap_complete = "4.5.17"
+    | ^^^^^^^^^^^^^
+    |
+    = note: `cargo::unused_workspace_dependencies` is set to `warn` by default
+help: consider removing the workspace dependency `clap_complete`
+warning: workspace (manifest) generated 1 warning
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> tooling/repl/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+29 ~ jsonwebtoken = "9"
+30 + [lints]
+31 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+29 ~ jsonwebtoken = "9"
+30 + [lints]
+   |
+warning: `ethrex-repl` (manifest) generated 1 warning
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/guest-program/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+86 ~ path = "./src/lib.rs"
+87 + [lints]
+88 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+86 ~ path = "./src/lib.rs"
+87 + [lints]
+   |
+warning: `ethrex-guest-program` (manifest) generated 1 warning
+    Finished `release` profile [optimized] target(s) in 0.42s
+warning: the following packages contain code that will be rejected by a future version of Rust: proc-macro-error2 v2.0.1
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+     Running tests/tests.rs (target/release/build/ethrex-test/0a775ae880700559/out/ethrex_tests-0a775ae880700559)
+
+running 1 test
+attack: limits
+mix: merge 8 from block 26588575: 1739 txs; built block: 1739 txs, 244.6M gas, 1739 succeeded
+block order check, first gas limits: block [16777216, 16777216, 16777216, 16777216, 16777216, 16777216, 16777216, 16777216] mix [16777216, 16777216, 16777216, 16777216, 16777216, 16777216, 16777216, 16777216]
+BAL gas used vs receipts: 1739 of 1739 exact
+RAYON_NUM_THREADS 4, reps 15, medians; Mgas/s of the parallel execution step and of the whole import
+raw {"block/rayon":[9488625.0, 9798458.0, 9517917.0, 9661583.0, 10762458.0, 9443041.0, 9492083.0, 9707667.0, 9552125.0, 9400125.0, 9514208.0, 9305750.0, 9682917.0, 9477375.0, 9956667.0],"block/cursor":[10152166.0, 10238417.0, 10084000.0, 9841458.0, 10413500.0, 10159750.0, 10025125.0, 10004541.0, 9848959.0, 9872083.0, 9879666.0, 10331833.0, 10161125.0, 9828000.0, 10035667.0],"desc/rayon":[9440292.0, 9664625.0, 9323042.0, 9310209.0, 9878000.0, 9809084.0, 9476834.0, 10052916.0, 9313959.0, 9367292.0, 9576666.0, 9715333.0, 9870917.0, 9608166.0, 9770750.0],"desc/cursor":[9883041.0, 9908042.0, 10042583.0, 9808709.0, 9877125.0, 10170334.0, 9848292.0, 9844000.0, 10043833.0, 10048750.0, 9878458.0, 9999250.0, 9923542.0, 10005041.0, 10057667.0],"used/rayon":[16057167.0, 16337209.0, 16549750.0, 15917291.0, 16079625.0, 16620500.0, 15993292.0, 15997333.0, 15977459.0, 16006458.0, 15991417.0, 16036542.0, 15961916.0, 16083375.0, 16012667.0],"used/cursor":[9651792.0, 9637500.0, 9503708.0, 9742375.0, 9490292.0, 9552708.0, 9526250.0, 9952417.0, 9633542.0, 9579166.0, 9552709.0, 9583542.0, 9537500.0, 9568125.0, 9746708.0]}
+BAL gas-used estimate: median 1106 us per block
+| block | rayon  |    25696 |   +0.0% |    13015 |
+| block | cursor |    24370 |   -5.2% |    12570 |
+| desc  | rayon  |    25455 |   -0.9% |    12949 |
+| desc  | cursor |    24646 |   -4.1% |    12758 |
+| used  | rayon  |    15274 |  -40.6% |     9643 |
+| used  | cursor |    25532 |   -0.6% |    12986 |
+test blockchain::garet_order_bench::garet_order_bench ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1460 filtered out; finished in 6.08s
+

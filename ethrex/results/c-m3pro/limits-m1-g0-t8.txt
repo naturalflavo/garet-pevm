@@ -1,0 +1,62 @@
+warning: unused workspace dependency `clap_complete`
+   --> Cargo.toml:143:1
+    |
+143 | clap_complete = "4.5.17"
+    | ^^^^^^^^^^^^^
+    |
+    = note: `cargo::unused_workspace_dependencies` is set to `warn` by default
+help: consider removing the workspace dependency `clap_complete`
+warning: workspace (manifest) generated 1 warning
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> tooling/repl/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+29 ~ jsonwebtoken = "9"
+30 + [lints]
+31 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+29 ~ jsonwebtoken = "9"
+30 + [lints]
+   |
+warning: `ethrex-repl` (manifest) generated 1 warning
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/guest-program/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+86 ~ path = "./src/lib.rs"
+87 + [lints]
+88 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+86 ~ path = "./src/lib.rs"
+87 + [lints]
+   |
+warning: `ethrex-guest-program` (manifest) generated 1 warning
+    Finished `release` profile [optimized] target(s) in 0.42s
+warning: the following packages contain code that will be rejected by a future version of Rust: proc-macro-error2 v2.0.1
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+     Running tests/tests.rs (target/release/build/ethrex-test/0a775ae880700559/out/ethrex_tests-0a775ae880700559)
+
+running 1 test
+attack: limits
+mix: merge 1 from block 26588575: 218 txs; built block: 218 txs, 32.0M gas, 218 succeeded
+block order check, first gas limits: block [16777216, 16777216, 16777216, 16777216, 16777216, 16777216, 16777216, 16777216] mix [16777216, 16777216, 16777216, 16777216, 16777216, 16777216, 16777216, 16777216]
+BAL gas used vs receipts: 218 of 218 exact
+RAYON_NUM_THREADS 8, reps 31, medians; Mgas/s of the parallel execution step and of the whole import
+raw {"block/rayon":[1695542.0, 1340625.0, 1561916.0, 1937625.0, 1805250.0, 1549625.0, 1667333.0, 2053917.0, 1410667.0, 1523208.0, 1410917.0, 1603459.0, 1925583.0, 1464625.0, 1641584.0, 1717792.0, 1515334.0, 1852000.0, 1456500.0, 1466250.0, 1590583.0, 1727750.0, 1504000.0, 1492291.0, 1269458.0, 1905375.0, 1620917.0, 1400667.0, 1376375.0, 1694500.0, 1637625.0],"block/cursor":[1798959.0, 1580208.0, 1678500.0, 1576209.0, 1870000.0, 1536042.0, 1510584.0, 1769416.0, 1528250.0, 1609541.0, 1546875.0, 1844000.0, 1562792.0, 1575209.0, 1615541.0, 1577667.0, 1606750.0, 1668750.0, 1556500.0, 1577666.0, 1810333.0, 1604708.0, 1543834.0, 1559708.0, 1597250.0, 1556417.0, 1572542.0, 1607875.0, 1749416.0, 1681542.0, 1529750.0],"desc/rayon":[1562750.0, 1594334.0, 1791708.0, 1961959.0, 1627292.0, 1973958.0, 1321250.0, 1607209.0, 1367666.0, 1505292.0, 1420417.0, 1801083.0, 1637833.0, 1436000.0, 1677000.0, 1640584.0, 1596417.0, 1573875.0, 1615375.0, 1474375.0, 1704292.0, 1434000.0, 1539041.0, 1442333.0, 1569125.0, 1635000.0, 1424042.0, 1645000.0, 1337209.0, 1604084.0, 1425500.0],"desc/cursor":[1593417.0, 1640334.0, 1584250.0, 1718208.0, 1537042.0, 1755250.0, 1542125.0, 1976791.0, 1570209.0, 1594625.0, 1834250.0, 1610292.0, 1810375.0, 1659458.0, 1841584.0, 1563959.0, 1719000.0, 1700625.0, 1573291.0, 1557708.0, 1730958.0, 1594917.0, 1784250.0, 1562625.0, 1626917.0, 1549375.0, 1831792.0, 1542167.0, 1579500.0, 1779667.0, 1532417.0],"used/rayon":[1962125.0, 1684584.0, 2088542.0, 1496584.0, 2165583.0, 2083458.0, 1506125.0, 2111792.0, 1488000.0, 1475417.0, 2103583.0, 1828917.0, 1479500.0, 1472792.0, 1495833.0, 2112625.0, 1901709.0, 1555375.0, 1475166.0, 1621792.0, 1910042.0, 1499084.0, 1504875.0, 1539166.0, 2227375.0, 1533042.0, 1480583.0, 1475625.0, 1509208.0, 2050792.0, 2114750.0],"used/cursor":[1025042.0, 1022791.0, 1480667.0, 1064791.0, 1818375.0, 1659250.0, 1710125.0, 2291625.0, 1046459.0, 1030250.0, 1651208.0, 1944791.0, 1032625.0, 1031708.0, 1048417.0, 1020458.0, 1589917.0, 1636417.0, 1710292.0, 1626625.0, 1025584.0, 1562458.0, 1034292.0, 1053542.0, 1512209.0, 1396417.0, 1028584.0, 1149209.0, 1160083.0, 1629000.0, 1030209.0]}
+BAL gas-used estimate: median 14 us per block
+| block | rayon  |    20111 |   +0.0% |     9889 |
+| block | cursor |    20244 |   +0.7% |     9728 |
+| desc  | rayon  |    20064 |   -0.2% |     9863 |
+| desc  | cursor |    19865 |   -1.2% |     9577 |
+| used  | rayon  |    20567 |   +2.3% |     9546 |
+| used  | cursor |    27575 |  +37.1% |    10901 |
+test blockchain::garet_order_bench::garet_order_bench ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1460 filtered out; finished in 8.42s
+
