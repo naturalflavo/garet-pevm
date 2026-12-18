@@ -78,6 +78,8 @@ struct Job {
     ok: bool, // receipt status
     be: u64,
     pred: u64,
+    pre: u64, // gas before refunds (EIP-7778 block gas)
+    ams: u64, // gas used with EIP-8037 state gas (model, see `amsterdam_gas`)
     label: String, // callee:selector, for the gas-vs-time report
 }
 
@@ -317,12 +319,42 @@ fn set_qos() {
     }
 }
 
+/// Gas before refunds, and a model of the gas used under EIP-8037: today's gas used plus the
+/// extra state gas for the slots, accounts and code the tx leaves behind (CPSB 1530: 64 B a slot,
+/// 120 B an account, 1 B a code byte), less what today's schedule already charges for them.
+/// Returns (pre-refund gas, modeled gas, extra state gas).
+// ponytail: counted from the final diff; 7702 authorizations, EIP-8038 and the refund cap on state gas are ignored.
+fn amsterdam_gas(j: &Job, cfg: &CfgEnv) -> (u64, u64, u64) {
+    let mut evm = new_evm(j, cfg);
+    let Ok(r) = evm.transact(j.tx.clone()) else { return (j.gu, j.gu, 0) };
+    let (mut slots, mut accts, mut code) = (0u64, 0u64, 0u64);
+    for (a, acc) in &r.state {
+        if acc.is_selfdestructed() || *a == j.block.beneficiary {
+            continue;
+        }
+        slots += acc.storage.values().filter(|v| v.original_value().is_zero() && !v.present_value().is_zero()).count() as u64;
+        accts += (acc.is_loaded_as_not_existing() && !acc.is_empty()) as u64;
+        if acc.is_created() {
+            code += acc.info.code.as_ref().map_or(0, |c| c.original_byte_slice().len()) as u64;
+        }
+    }
+    let extra = slots * (64 * 1530 - 20_000) + accts * (120 * 1530 - 25_000) + code * (1530 - 200);
+    (r.result.gas().total_gas_spent(), r.result.tx_gas_used() + extra, extra)
+}
+
+#[test]
+fn amsterdam_prices() {
+    // EIP-8037 table: a new slot 97,920, a new account 183,600
+    assert_eq!(64 * 1530, 97_920);
+    assert_eq!(120 * 1530, 183_600);
+}
+
 fn median(mut v: Vec<u128>) -> u128 {
     v.sort_unstable();
     v[v.len() / 2]
 }
 
-const ORDERS: [&str; 10] = [
+const ORDERS: [&str; 12] = [
     "block order — OLS (Reth, Geth, Besu)",
     "shuffled (control: block order without its locality)",
     "gasLimit > 4M first (Besu PR #11916)",
@@ -331,8 +363,10 @@ const ORDERS: [&str; 10] = [
     "gasLimit desc, heavy and light alternated",
     "balance-diff desc",
     "GARET prediction desc",
-    "oracle gasUsed desc",
+    "oracle gasUsed desc (= C, gas used from the BAL)",
     "oracle measured time desc",
+    "pre-refund gas desc (EIP-7778 block gas)",
+    "gas used with EIP-8037 state gas desc (model)",
 ];
 
 /// `order`, except that a tx moves behind others when one of the n − 1 txs before it calls
@@ -390,6 +424,8 @@ fn orders(jobs: &[Job], time: &[u64], n: usize) -> Vec<Vec<usize>> {
         sorted_desc(&w(|j| j.pred)),
         sorted_desc(&w(|j| j.gu)),
         sorted_desc(time),
+        sorted_desc(&w(|j| j.pre)),
+        sorted_desc(&w(|j| j.ams)),
     ]
 }
 
@@ -465,6 +501,8 @@ fn main() {
     let mut det: Vec<[Detail; 2]> = threads.iter().map(|&n| std::array::from_fn(|_| Detail { conc: vec![[0; 2]; n + 1], ..Default::default() })).collect();
     let mut by_label: HashMap<String, (f64, u64, u64)> = HashMap::new(); // label -> (Σ excess time share, Σ ns, Σ gas)
     let mut blocks_done = 0;
+    // Σ gas used, Σ refund, txs with a refund, Σ extra EIP-8037 state gas, txs with any, txs (all loaded)
+    let mut gap = [0u64; 6];
 
     let mut flush = |jobs: Vec<Job>| {
         // 1. each tx alone: correctness and its own time (median of reps)
@@ -617,7 +655,7 @@ fn main() {
                 TxKind::Call(a) => format!("{a}:{sel}"),
                 TxKind::Create => "create".into(),
             };
-            cur.push(Job {
+            let mut job = Job {
                 db: pre_state(&t["pre"], &codes, &hashes, private),
                 block: block.clone(),
                 tx,
@@ -626,8 +664,17 @@ fn main() {
                 ok: t["status"].as_str() == Some("0x1"),
                 be,
                 pred,
+                pre: 0,
+                ams: 0,
                 label,
-            });
+            };
+            let (pre, ams, extra) = amsterdam_gas(&job, &cfg);
+            (job.pre, job.ams) = (pre, ams);
+            let refund = pre.saturating_sub(job.gu);
+            for (k, v) in [(0, job.gu), (1, refund), (2, (refund > 0) as u64), (3, extra), (4, (extra > 0) as u64), (5, 1)] {
+                gap[k] += v;
+            }
+            cur.push(job);
         }
         cur_blocks += 1;
         if cur_blocks == merge {
@@ -650,6 +697,8 @@ fn main() {
         100.0 * gas_ok as f64 / n_tx as f64, 100.0 * status_ok as f64 / n_tx as f64);
     println!("- one thread, each tx alone (median of {reps}): {:.0} Mgas/s; whole block in order: {:.0} Mgas/s",
         g as f64 / t as f64 * 1e3, g as f64 / seq_real as f64 * 1e3);
+    println!("- refunds: {:.1}% of txs, Σ refund {:.2}% of Σ gas used; EIP-8037 model: {:.1}% of txs create state, extra state gas {:.1}% of Σ gas used",
+        100.0 * gap[2] as f64 / gap[5] as f64, 100.0 * gap[1] as f64 / gap[0] as f64, 100.0 * gap[4] as f64 / gap[5] as f64, 100.0 * gap[3] as f64 / gap[0] as f64);
     println!("- gas as a time proxy, Σ|time − gas·T/G| / T per block: {:.1}%", 100.0 * proxy_err.0 / proxy_err.1 as f64);
     let ratio = |busy: [u128; 2], c: usize| busy[c] as f64 / alone[c] as f64;
     println!("- small txs (gasUsed ≤ {SMALL}): {:.0}% of the single-tx time; whole blocks on one thread take {:.2}× (small) and {:.2}× (rest) their single-tx time",
